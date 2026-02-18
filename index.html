@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Harmonic Orbit</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background: #0a0a1a;
+            overflow: hidden;
+            font-family: 'Orbitron', monospace;
+            color: #fff;
+            user-select: none;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        canvas { display: block; }
+        
+        /* UI Overlay */
+        #ui {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            letter-spacing: 2px;
+        }
+        
+        .hud-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .hud-label {
+            font-size: 10px;
+            color: #888;
+            margin-bottom: 5px;
+        }
+        
+        .hud-value {
+            font-size: 24px;
+            font-weight: 900;
+            text-shadow: 0 0 10px currentColor;
+        }
+        
+        #stardust-display { color: #ffd700; }
+        #planet-count { color: #00ffff; }
+        
+        /* Controls hint */
+        #hint {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 11px;
+            color: #444;
+            text-align: right;
+            line-height: 1.8;
+        }
+        
+        /* Menu */
+        #menu {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(10, 10, 26, 0.9);
+            pointer-events: auto;
+            z-index: 20;
+        }
+        
+        #menu.hidden { display: none; }
+        
+        #menu h1 {
+            font-size: 48px;
+            font-weight: 900;
+            letter-spacing: 8px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #ff6b6b, #ffd700, #4ecdc4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        #menu .subtitle {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 40px;
+            letter-spacing: 4px;
+        }
+        
+        .menu-btn {
+            padding: 15px 40px;
+            font-family: 'Orbitron', monospace;
+            font-size: 16px;
+            font-weight: 700;
+            background: transparent;
+            border: 2px solid #00ffff;
+            color: #00ffff;
+            cursor: pointer;
+            letter-spacing: 3px;
+            transition: all 0.3s;
+            margin: 10px;
+        }
+        
+        .menu-btn:hover {
+            background: #00ffff;
+            color: #0a0a1a;
+            box-shadow: 0 0 30px #00ffff;
+        }
+        
+        /* Spawn indicator */
+        #spawn-indicator {
+            position: absolute;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 100px;
+            border: 2px dashed #333;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #333;
+            font-size: 10px;
+            letter-spacing: 1px;
+        }
+        
+        /* Drag line */
+        #drag-line {
+            position: absolute;
+            bottom: 130px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00ffff, transparent);
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        /* Victory screen */
+        #victory {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(10, 10, 26, 0.95);
+            pointer-events: auto;
+            z-index: 25;
+            opacity: 0;
+            transition: opacity 1s;
+        }
+        
+        #victory.show { opacity: 1; }
+        #victory.hidden { display: none; }
+        
+        #victory h1 {
+            font-size: 56px;
+            color: #ffd700;
+            text-shadow: 0 0 30px #ffd700;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        /* Pause overlay */
+        #pause {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            color: #fff;
+            text-shadow: 0 0 20px #fff;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        
+        #pause.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="ui">
+            <div id="hud">
+                <div class="hud-item">
+                    <span class="hud-label">STARDUST</span>
+                    <span class="hud-value" id="stardust-display">0</span>
+                </div>
+                <div class="hud-item">
+                    <span class="hud-label">PLANETS</span>
+                    <span class="hud-value" id="planet-count">0 / 15</span>
+                </div>
+            </div>
+            
+            <div id="spawn-indicator">DRAG HERE</div>
+            <div id="drag-line"></div>
+            
+            <div id="hint">
+                DRAG to launch<br>
+                SPACE pause<br>
+                R reset<br>
+                M mute
+            </div>
+        </div>
+        
+        <div id="menu">
+            <h1>HARMONIC ORBIT</h1>
+            <p class="subtitle">A MUSICAL SPACE SIMULATION</p>
+            <button class="menu-btn" id="start-btn">LAUNCH</button>
+            <button class="menu-btn" id="settings-btn">SETTINGS</button>
+        </div>
+        
+        <div id="victory" class="hidden">
+            <h1>ORBIT COMPLETE</h1>
+            <p style="color: #888; margin-top: 20px;">The harmonic symphony is complete</p>
+            <button class="menu-btn" id="replay-btn" style="margin-top: 40px;">LAUNCH AGAIN</button>
+        </div>
+        
+        <div id="pause">PAUSED</div>
+    </div>
+
+    <script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/tone@14.8.49/build/Tone.js"></script>
+    <script>
+        // ============ CONFIG ============
+        const CONFIG = {
+            WIN_COUNT: 15,
+            GRAVITY: 800,
+            STAR_RADIUS: 15,
+            SPAWN_RADIUS: 35,
+            MAX_TRAIL_LENGTH: 50,
+            ALIGNMENT_ANGLE: 15 * Math.PI / 180,
+            SCALE: [
+                { note: 'C4', freq: 261.63, color: 0xff4444 },
+                { note: 'D4', freq: 293.66, color: 0xff8844 },
+                { note: 'E4', freq: 329.63, color: 0xffff44 },
+                { note: 'G4', freq: 392.00, color: 0x44ff44 },
+                { note: 'A4', freq: 440.00, color: 0x4444ff },
+                { note: 'C5', freq: 523.25, color: 0xff4444 },
+                { note: 'D5', freq: 587.33, color: 0xff8844 },
+                { note: 'E5', freq: 659.25, color: 0xffff44 },
+                { note: 'G5', freq: 783.99, color: 0x44ff44 },
+                { note: 'A5', freq: 880.00, color: 0x4444ff }
+            ],
+            PLANET_TYPES: [
+                { geo: 'octahedron', size: 2, name: 'Octa' },
+                { geo: 'dodecahedron', size: 2.5, name: 'Dodeca' },
+                { geo: 'icosahedron', size: 2.2, name: 'Icosa' },
+                { geo: 'tetrahedron', size: 1.8, name: 'Tetra' },
+                { geo: 'torus', size: 2, name: 'Torus' },
+                { geo: 'torusKnot', size: 1.8, name: 'Knot' }
+            ]
+        };
+
+        // ============ GAME STATE ============
+        const game = {
+    proximityCooldowns: new Map(), // Track last sound time per planet pair
+            state: 'menu', // menu, playing, paused, victory
+            stardust: 0,
+            planets: [],
+            dragging: false,
+            dragStart: null,
+            dragEnd: null,
+            muted: false,
+            audioReady: false,
+            alignedPlanets: new Set()
+        };
+
+        // ============ THREE.JS SETUP ============
+        const container = document.getElementById('game-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a1a);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 60, 80);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.insertBefore(renderer.domElement, container.firstChild);
+
+        // Simple bloom effect using additive blending
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        renderer.toneMappingExposure = 1.5;
+
+        // ============ SCENE OBJECTS ============
+        
+        // Star
+        const starGeo = new THREE.IcosahedronGeometry(CONFIG.STAR_RADIUS, 2);
+        const starMat = new THREE.MeshBasicMaterial({ color: 0xffaa33 });
+        const star = new THREE.Mesh(starGeo, starMat);
+        scene.add(star);
+
+        // Star glow
+        const glowGeo = new THREE.SphereGeometry(CONFIG.STAR_RADIUS * 1.5, 32, 32);
+        const glowMat = new THREE.MeshBasicMaterial({ 
+            color: 0xffaa33, 
+            transparent: true, 
+            opacity: 0.15,
+            side: THREE.BackSide
+        });
+        const starGlow = new THREE.Mesh(glowGeo, glowMat);
+        scene.add(starGlow);
+
+        // Ambient light
+        scene.add(new THREE.AmbientLight(0x222244, 0.5));
+
+        // Point light at star
+        const starLight = new THREE.PointLight(0xffaa33, 2, 200);
+        scene.add(starLight);
+
+        // Spawn circle visual
+        const spawnGeo = new THREE.RingGeometry(CONFIG.SPAWN_RADIUS - 2, CONFIG.SPAWN_RADIUS, 64);
+        const spawnMat = new THREE.MeshBasicMaterial({ 
+            color: 0x00ffff, 
+            transparent: true, 
+            opacity: 0.2,
+            side: THREE.DoubleSide
+        });
+        const spawnCircle = new THREE.Mesh(spawnGeo, spawnMat);
+        spawnCircle.rotation.x = -Math.PI / 2;
+        spawnCircle.position.y = -2;
+        scene.add(spawnCircle);
+
+        // ============ AUDIO ============
+        let starDrone = null;
+        let masterGain = null;
+
+        async function initAudio() {
+            if (game.audioReady) return;
+            
+            await Tone.start();
+            
+            masterGain = new Tone.Gain(0.5).toDestination();
+            
+            // Star drone
+            starDrone = new Tone.Filter(200, 'lowpass').connect(masterGain);
+            const drone = new Tone.Oscillator(65.41, 'sine').connect(starDrone);
+            drone.volume.value = -12;
+            drone.start();
+            
+            // LFO for drone
+            const lfo = new Tone.LFO(0.1, 180, 220).connect(starDrone.frequency);
+            lfo.start();
+            
+            game.audioReady = true;
+        }
+
+        function playPlanetNote(planet, volume = 0.3) {
+            if (!game.audioReady || game.muted) return;
+            
+            const note = CONFIG.SCALE[planet.noteIndex];
+            const osc = new Tone.Oscillator(note.freq, 'sine');
+            const gain = new Tone.Gain(volume);
+            
+            osc.connect(gain);
+            gain.connect(masterGain);
+            
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.001, Tone.now() + 1);
+            osc.stop(Tone.now() + 1);
+        }
+
+        function playChord(notes) {
+            if (!game.audioReady || game.muted) return;
+            
+            notes.forEach((freq, i) => {
+                setTimeout(() => {
+                    const osc = new Tone.Oscillator(freq, 'triangle');
+                    const gain = new Tone.Gain(0.2);
+                    
+                    osc.connect(gain);
+                    gain.connect(masterGain);
+                    
+                    osc.start();
+                    gain.gain.exponentialRampToValueAtTime(0.001, Tone.now() + 1.5);
+                    osc.stop(Tone.now() + 1.5);
+                }, i * 50);
+            });
+        }
+
+        function playVictorySound() {
+            if (!game.audioReady) return;
+            
+            const chord = [261.63, 329.63, 392.00, 523.25, 659.25];
+            playChord(chord);
+            setTimeout(() => playChord([523.25, 659.25, 783.99, 1046.50]), 500);
+        }
+
+        // ============ PLANET CLASS ============
+        class Planet {
+            constructor(x, z, vx, vz, noteIndex) {
+                this.x = x;
+                this.z = z;
+                this.vx = vx;
+                this.vz = vz;
+                this.noteIndex = noteIndex;
+                this.note = CONFIG.SCALE[noteIndex];
+                this.color = this.note.color;
+                
+                // Random planet type
+                const type = CONFIG.PLANET_TYPES[Math.floor(Math.random() * CONFIG.PLANET_TYPES.length)];
+                
+                // Create mesh
+                let geo;
+                switch(type.geo) {
+                    case 'octahedron': geo = new THREE.OctahedronGeometry(type.size); break;
+                    case 'dodecahedron': geo = new THREE.DodecahedronGeometry(type.size); break;
+                    case 'icosahedron': geo = new THREE.IcosahedronGeometry(type.size); break;
+                    case 'tetrahedron': geo = new THREE.TetrahedronGeometry(type.size); break;
+                    case 'torus': geo = new THREE.TorusGeometry(type.size, type.size * 0.4, 8, 24); break;
+                    case 'torusKnot': geo = new THREE.TorusKnotGeometry(type.size * 0.6, type.size * 0.2, 48, 8); break;
+                    default: geo = new THREE.SphereGeometry(type.size);
+                }
+                
+                const mat = new THREE.MeshStandardMaterial({
+                    color: this.color,
+                    emissive: this.color,
+                    emissiveIntensity: 0.5,
+                    metalness: 0.7,
+                    roughness: 0.3
+                });
+                
+                this.mesh = new THREE.Mesh(geo, mat);
+                this.mesh.position.set(x, 0, z);
+                scene.add(this.mesh);
+                
+                // Trail
+                this.trail = [];
+                this.trailGeo = new THREE.BufferGeometry();
+                this.trailMat = new THREE.LineBasicMaterial({
+                    color: this.color,
+                    transparent: true,
+                    opacity: 0.6
+                });
+                this.trailLine = new THREE.Line(this.trailGeo, this.trailMat);
+                scene.add(this.trailLine);
+                
+                // Glow
+                const glowGeo = new THREE.SphereGeometry(type.size * 1.3, 16, 16);
+                const glowMat = new THREE.MeshBasicMaterial({
+                    color: this.color,
+                    transparent: true,
+                    opacity: 0.2,
+                    side: THREE.BackSide
+                });
+                this.glow = new THREE.Mesh(glowGeo, glowMat);
+                this.mesh.add(this.glow);
+            }
+            
+            update(delta, allPlanets) {
+                // Gravity toward star
+                const distToStar = Math.sqrt(this.x * this.x + this.z * this.z);
+                const gravity = CONFIG.GRAVITY / (distToStar * distToStar);
+                const angle = Math.atan2(-this.z, -this.x);
+                
+                this.vx += Math.cos(angle) * gravity * delta;
+                this.vz += Math.sin(angle) * gravity * delta;
+                
+                // Gravity from other planets (subtle)
+                for (const other of allPlanets) {
+                    if (other === this) continue;
+                    
+                    const dx = other.x - this.x;
+                    const dz = other.z - this.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz);
+                    
+                    if (dist > 3 && dist < 20) {
+                        const pGravity = 50 / (dist * dist);
+                        const pAngle = Math.atan2(dz, dx);
+                        this.vx += Math.cos(pAngle) * pGravity * delta;
+                        this.vz += Math.sin(pAngle) * pGravity * delta;
+                    }
+                }
+                
+                // Update position
+                this.x += this.vx * delta;
+                this.z += this.vz * delta;
+                this.mesh.position.set(this.x, 0, this.z);
+                
+                // Rotate
+                this.mesh.rotation.x += delta;
+                this.mesh.rotation.y += delta * 0.7;
+                
+                // Update trail
+                this.trail.push({ x: this.x, z: this.z });
+                if (this.trail.length > CONFIG.MAX_TRAIL_LENGTH) {
+                    this.trail.shift();
+                }
+                
+                const positions = [];
+                this.trail.forEach(p => positions.push(p.x, 0, p.z));
+                this.trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                
+                // Check proximity for audio
+                this.checkProximity(allPlanets, game);
+                
+                // Check if crashed into star
+                if (distToStar < CONFIG.STAR_RADIUS + 2) {
+                    return false; // Destroyed
+                }
+                
+                return true; // Still alive
+            }
+            
+            checkProximity(allPlanets, game) {
+                const now = Date.now();
+                for (const other of allPlanets) {
+                    if (other === this) continue;
+                    
+                    const dx = other.x - this.x;
+                    const dz = other.z - this.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz);
+                    
+                    if (dist < 8) {
+                        // Create unique pair key
+                        const pairKey = [this.noteIndex, other.noteIndex].sort().join('-');
+                        const lastTime = game.proximityCooldowns.get(pairKey) || 0;
+                        
+                        if (now - lastTime > 400) {
+                            game.proximityCooldowns.set(pairKey, now);
+                            // Proximity - play note
+                            const vol = Math.max(0.05, 0.3 - dist * 0.04);
+                            playPlanetNote(this, vol);
+                        }
+                    }
+                }
+            }
+            
+            destroy() {
+                scene.remove(this.mesh);
+                scene.remove(this.trailLine);
+                this.trailGeo.dispose();
+                this.trailMat.dispose();
+            }
+        }
+
+        // ============ GAME LOGIC ============
+        function spawnPlanet(vx, vz) {
+            if (game.planets.length >= CONFIG.WIN_COUNT) return;
+            
+            // Random position on spawn circle
+            const angle = Math.random() * Math.PI * 2;
+            const x = Math.cos(angle) * CONFIG.SPAWN_RADIUS;
+            const z = Math.sin(angle) * CONFIG.SPAWN_RADIUS;
+            
+            // Calculate tangential velocity for orbit (perpendicular to radius)
+            // Speed proportional to orbital speed at this distance
+            const orbitalSpeed = Math.sqrt(CONFIG.GRAVITY / CONFIG.SPAWN_RADIUS) * 0.8;
+            const tangentAngle = angle + Math.PI / 2;
+            vx = Math.cos(tangentAngle) * orbitalSpeed;
+            vz = Math.sin(tangentAngle) * orbitalSpeed;
+            
+            const noteIndex = game.planets.length % CONFIG.SCALE.length;
+            const planet = new Planet(x, z, vx, vz, noteIndex);
+            game.planets.push(planet);
+            
+            playPlanetNote(planet, 0.5);
+            
+            updateHUD();
+            
+            if (game.planets.length >= CONFIG.WIN_COUNT) {
+                victory();
+            }
+        }
+
+        function updateGame(delta) {
+            if (game.state !== 'playing') return;
+            
+            // Update all planets
+            const alivePlanets = [];
+            for (const planet of game.planets) {
+                const alive = planet.update(delta, game.planets);
+                if (alive) {
+                    alivePlanets.push(planet);
+                } else {
+                    planet.destroy();
+                }
+            }
+            
+            // Remove destroyed planets
+            if (alivePlanets.length < game.planets.length) {
+                game.planets = alivePlanets;
+                updateHUD();
+            }
+            
+            // Check alignments
+            checkAlignments();
+            
+            // Earn stardust
+            if (game.planets.length >= 3) {
+                game.stardust += delta * game.planets.length * 10;
+                updateHUD();
+            }
+            
+            // Animate star
+            star.rotation.y += delta * 0.1;
+            star.rotation.x += delta * 0.05;
+            starGlow.scale.setScalar(1 + Math.sin(Date.now() * 0.001) * 0.1);
+        }
+
+        function checkAlignments() {
+            game.alignedPlanets.clear();
+            
+            if (game.planets.length < 3) return;
+            
+            for (let i = 0; i < game.planets.length; i++) {
+                const p1 = game.planets[i];
+                const angle1 = Math.atan2(p1.z, p1.x);
+                
+                let aligned = [p1];
+                
+                for (let j = 0; j < game.planets.length; j++) {
+                    if (i === j) continue;
+                    
+                    const p2 = game.planets[j];
+                    const angle2 = Math.atan2(p2.z, p2.x);
+                    
+                    let diff = Math.abs(angle1 - angle2);
+                    if (diff > Math.PI) diff = Math.PI * 2 - diff;
+                    
+                    if (diff < CONFIG.ALIGNMENT_ANGLE) {
+                        aligned.push(p2);
+                    }
+                }
+                
+                if (aligned.length >= 3) {
+                    aligned.forEach(p => game.alignedPlanets.add(p));
+                    
+                    // Play chord
+                    const notes = [...new Set(aligned.map(p => p.note.freq))];
+                    if (notes.length >= 3) {
+                        playChord(notes);
+                    }
+                }
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('stardust-display').textContent = Math.floor(game.stardust);
+            document.getElementById('planet-count').textContent = `${game.planets.length} / ${CONFIG.WIN_COUNT}`;
+        }
+
+        function victory() {
+            game.state = 'victory';
+            playVictorySound();
+            document.getElementById('victory').classList.remove('hidden');
+            document.getElementById('victory').classList.add('show');
+        }
+
+        function resetGame() {
+            // Clear planets
+            game.planets.forEach(p => p.destroy());
+            game.planets = [];
+            game.stardust = 0;
+            game.alignedPlanets.clear();
+            
+            updateHUD();
+            
+            document.getElementById('victory').classList.add('hidden');
+            document.getElementById('victory').classList.remove('show');
+            document.getElementById('menu').classList.remove('hidden');
+            game.state = 'menu';
+        }
+
+        // ============ INPUT HANDLING ============
+        let isDragging = false;
+        let dragStartPos = null;
+        let dragCurrentPos = null;
+
+        const spawnIndicator = document.getElementById('spawn-indicator');
+        const dragLine = document.getElementById('drag-line');
+
+        function getSpawnAreaBounds() {
+            const rect = spawnIndicator.getBoundingClientRect();
+            return {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+                radius: rect.width / 2
+            };
+        }
+
+        document.addEventListener('mousedown', async (e) => {
+            if (game.state !== 'playing' || e.target.closest('#ui')) return;
+            
+            const bounds = getSpawnAreaBounds();
+            const dx = e.clientX - bounds.x;
+            const dy = e.clientY - bounds.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist < bounds.radius) {
+                isDragging = true;
+                dragStartPos = { x: e.clientX, y: e.clientY };
+                dragCurrentPos = { x: e.clientX, y: e.clientY };
+                
+                spawnIndicator.style.borderColor = '#00ffff';
+                spawnIndicator.style.color = '#00ffff';
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            
+            dragCurrentPos = { x: e.clientX, y: e.clientY };
+            
+            // Update drag visual
+            const dx = dragCurrentPos.x - dragStartPos.x;
+            const dy = dragCurrentPos.y - dragStartPos.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            dragLine.style.opacity = Math.min(dist / 100, 1);
+            dragLine.style.transform = `translateX(-50%) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}deg) scaleX(${dist / 100})`;
+        });
+
+        document.addEventListener('mouseup', async (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            
+            spawnIndicator.style.borderColor = '#333';
+            spawnIndicator.style.color = '#333';
+            dragLine.style.opacity = 0;
+            
+            // Calculate velocity
+            const dx = dragCurrentPos.x - dragStartPos.x;
+            const dy = dragCurrentPos.y - dragStartPos.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist > 20) {
+                await initAudio();
+                const speed = Math.min(dist / 20, 8);
+                const angle = Math.atan2(dy, dx);
+                const vx = Math.cos(angle) * speed;
+                const vz = Math.sin(angle) * speed;
+                
+                spawnPlanet(vx, vz);
+            }
+            
+            dragStartPos = null;
+            dragCurrentPos = null;
+        });
+
+        // Touch support
+        document.addEventListener('touchstart', async (e) => {
+            if (game.state !== 'playing') return;
+            
+            const touch = e.touches[0];
+            const bounds = getSpawnAreaBounds();
+            const dx = touch.clientX - bounds.x;
+            const dy = touch.clientY - bounds.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist < bounds.radius) {
+                isDragging = true;
+                dragStartPos = { x: touch.clientX, y: touch.clientY };
+                dragCurrentPos = { x: touch.clientX, y: touch.clientY };
+                
+                spawnIndicator.style.borderColor = '#00ffff';
+                spawnIndicator.style.color = '#00ffff';
+            }
+        });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!isDragging) return;
+            
+            const touch = e.touches[0];
+            dragCurrentPos = { x: touch.clientX, y: touch.clientY };
+            
+            const dx = dragCurrentPos.x - dragStartPos.x;
+            const dy = dragCurrentPos.y - dragStartPos.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            dragLine.style.opacity = Math.min(dist / 100, 1);
+            dragLine.style.transform = `translateX(-50%) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}deg) scaleX(${dist / 100})`;
+        });
+
+        document.addEventListener('touchend', async (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            
+            spawnIndicator.style.borderColor = '#333';
+            spawnIndicator.style.color = '#333';
+            dragLine.style.opacity = 0;
+            
+            const dx = dragCurrentPos.x - dragStartPos.x;
+            const dy = dragCurrentPos.y - dragStartPos.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            
+            if (dist > 20) {
+                await initAudio();
+                const speed = Math.min(dist / 20, 8);
+                const angle = Math.atan2(dy, dx);
+                const vx = Math.cos(angle) * speed;
+                const vz = Math.sin(angle) * speed;
+                
+                spawnPlanet(vx, vz);
+            }
+        });
+
+        // Keyboard controls
+        document.addEventListener('keydown', async (e) => {
+            if (e.code === 'Space' && game.state === 'playing') {
+                e.preventDefault();
+                game.state = 'paused';
+                document.getElementById('pause').classList.add('show');
+            } else if (e.code === 'Space' && game.state === 'paused') {
+                game.state = 'playing';
+                document.getElementById('pause').classList.remove('show');
+            }
+            
+            if (e.code === 'KeyR') {
+                resetGame();
+            }
+            
+            // Initialize muted state in game
+game.muted = false;
+
+            if (e.code === 'KeyM') {
+                game.muted = !game.muted;
+                if (Tone.Destination) {
+                    Tone.Destination.mute = game.muted;
+                }
+            }
+        });
+
+        // Menu buttons
+        document.getElementById('settings-btn').addEventListener('click', () => { alert('Settings coming soon!'); });
+
+        document.getElementById('start-btn').addEventListener('click', async () => {
+            await initAudio();
+            game.state = 'playing';
+            document.getElementById('menu').classList.add('hidden');
+        });
+
+        document.getElementById('replay-btn').addEventListener('click', () => {
+            resetGame();
+            game.state = 'playing';
+            document.getElementById('menu').classList.add('hidden');
+        });
+
+        // ============ RESIZE ============
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ============ GAME LOOP ============
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const delta = Math.min(clock.getDelta(), 0.1);
+            
+            updateGame(delta);
+            
+            renderer.render(scene, camera);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
